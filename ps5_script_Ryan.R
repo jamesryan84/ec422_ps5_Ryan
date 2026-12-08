@@ -290,6 +290,85 @@ best mdoel with an RMSE of .272 and a MAE of .191. This tells us that
 building better features can be more important than choosing 
 a more sophisticated model.
 
+## 4.1 The Data
 
+ids <- c("USREC", "GS10", "TB3MS", "UNRATE")
+rec_raw <- map(ids, \(id) fredr(series_id = id) |>
+                 select(date, value) |>
+                 rename(!!id := value)) |>
+  reduce(inner_join, by = "date")
+write_csv(rec_raw, "data/recession_data.csv")
+
+rec_raw <- read_csv("data/recession_data.csv", show_col_types = FALSE)
+
+rec_race <- function(h) {
+  d <- rec_raw |>
+    mutate(term = GS10 - TB3MS,                    # term spread
+           dunemp = UNRATE - lag(UNRATE, 3),       # 3-month change in unemployment
+           rec_h = lead(USREC, h)) |>              # recession h months later
+    filter(date >= as.Date("1954-01-01"),
+           date <= as.Date("2024-12-01") - months(h))
+  first <- which(d$date == as.Date("1979-12-01"))
+  out <- NULL
+  for (o in first:nrow(d)) {
+    train <- d[1:(o - h), ]                        # outcomes known by month o
+    m_term <- glm(rec_h ~ term, family = binomial, data = train)
+    m_unemp <- glm(rec_h ~ dunemp, family = binomial, data = train)
+    m_both <- glm(rec_h ~ term + dunemp, family = binomial, data = train)
+    m_rf <- ranger(factor(rec_h) ~ term + dunemp, data = train,
+                   probability = TRUE, num.trees = 500)
+    out <- bind_rows(out, tibble(
+      origin = d$date[o],
+      target = d$date[o] + months(h),
+      y = d$rec_h[o],
+      bench = mean(train$rec_h),
+      logit_term = predict(m_term, d[o, ], type = "response"),
+      logit_unemp = predict(m_unemp, d[o, ], type = "response"),
+      logit_both = predict(m_both, d[o, ], type = "response"),
+      forest = predict(m_rf, d[o, ])$predictions[, "1"]))
+  }
+  out
+}
+
+set.seed(422)
+rec_fc_3 <- rec_race(3)
+set.seed(422)
+rec_fc_12 <- rec_race(12)
+saveRDS(rec_fc_3, "results/rec_fc_3.rds")
+saveRDS(rec_fc_12, "results/rec_fc_12.rds")
+
+## 4.3: Brier Scores and AUC
+
+score <- function(fc) {
+  fc |>
+    pivot_longer(bench:forest, names_to = "Model", values_to = "p") |>
+    group_by(Model) |>
+    summarise(Brier = mean((y - p)^2),
+              AUC = as.numeric(auc(y, p, quiet = TRUE)))
+}
+score(rec_fc_3)
+score(rec_fc_12)
+
+The best predictor at the three month horizon is unemployment 
+while term spread is the best predictor at the twelve month horizon
+
+The random forest performs worse than the best logit model at
+both forecast horizons. This is probably because recessions 
+are relatively rare, leaving the random foret with few
+examples to learn from. The logit models are more 
+robust to this problem.
+
+## 4.4: A Closer Look at the Short Horizon
+
+rec_fc_3 |>
+  ggplot(aes(target)) +
+  geom_area(aes(y = y), fill = "grey85") +
+  geom_line(aes(y = logit_unemp), color = "#D55E00") +
+  labs(title = "Probability of Recession in Three Months, Logit with Unemployment Change",
+       x = "Month being forecast", y = "Probability") +
+  theme_minimal()
+
+The forecast usually rises once the recession is already underway,
+meaning it would be difficult to use to fully prevent recessions.
 
 
