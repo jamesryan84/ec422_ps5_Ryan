@@ -371,4 +371,30 @@ rec_fc_3 |>
 The forecast usually rises once the recession is already underway,
 meaning it would be difficult to use to fully prevent recessions.
 
+roc_3 <- roc(rec_fc_3$y, rec_fc_3$logit_unemp, quiet = TRUE)
+plot(roc_3, legacy.axes = TRUE)
+
+rec_fc_3 |>
+  mutate(bin = cut(logit_unemp, c(0, 0.1, 0.2, 0.4, 1))) |>
+  group_by(bin) |>
+  summarise(months = n(),
+            avg_forecast = mean(logit_unemp),
+            share_recession = mean(y))
+
+The forecasts are not very well calibrated. From 0-10%, there 
+is too high of a forecast, and from 20 to 40%, the forecast is too low
+and then from 40 to 100% the forecast is too high again. 
+
+rec_fc_3 |>
+  summarise(TPR = mean(logit_unemp[y == 1] > 0.25),
+            FPR = mean(logit_unemp[y == 0] > 0.25))
+
+The true positive rate of 49.1% means that the manufacturere
+correctly cuts production in about half of the months
+that a recession actually occurs. The false positive rate 
+of 5.82 means the manufacturer incorrectly cuts production means
+cuts production in about 5.82% of the months that a recession does not occur.
+If missed recessions are more costly than false alarms, then the manufacturer
+should lower the 25% threshold as this would mean both more true positives and more false positives
+which are costly but the cost of missing a recession is higher than the cost of a false alarm.
 
