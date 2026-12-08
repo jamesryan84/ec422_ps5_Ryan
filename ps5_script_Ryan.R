@@ -120,6 +120,9 @@ ggplot(lasso_kept, aes(x = date, y = n_kept)) +
        y = "Number of Predictors") +
   theme_minimal()
 
+The lasso does not keep the same number of predictors in every sample.This tells 
+me that the Lasso is unstable and sensitive to changes in the training data. 
+
 ## 2.5: Sparse vs Dense
 
 penalized_race <- function(target) {
@@ -397,4 +400,5 @@ cuts production in about 5.82% of the months that a recession does not occur.
 If missed recessions are more costly than false alarms, then the manufacturer
 should lower the 25% threshold as this would mean both more true positives and more false positives
 which are costly but the cost of missing a recession is higher than the cost of a false alarm.
+
 
